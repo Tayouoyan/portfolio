@@ -31,42 +31,8 @@ const back = new THREE.PointLight(0xff4d00, 30, 14); back.position.set(-3, -2, -
 
 /* groupe principal */
 const world = new THREE.Group(); scene.add(world);
-const lock = new THREE.Group(); world.add(lock);
 
-/* corps du cadenas : rectangle arrondi extrudé */
-function roundedRect(w, h, r) {
-  const s = new THREE.Shape(), x = -w / 2, y = -h / 2;
-  s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r);
-  s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r);
-  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s;
-}
-const bodyGeo = new THREE.ExtrudeGeometry(roundedRect(2.0, 1.6, 0.22), { depth: 0.7, bevelEnabled: true, bevelSize: 0.07, bevelThickness: 0.07, bevelSegments: 4, curveSegments: 16 });
-bodyGeo.center();
-const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2e251f, metalness: 0.55, roughness: 0.32 });
-const body = new THREE.Mesh(bodyGeo, bodyMat); lock.add(body);
-const edgeMat = new THREE.LineBasicMaterial({ color: accent, transparent: true, opacity: 0.9 });
-const edges = new THREE.LineSegments(new THREE.EdgesGeometry(bodyGeo, 35), edgeMat); lock.add(edges);
-
-/* face avant : plaque + trou de serrure */
-const front = bodyGeo.boundingBox ? bodyGeo.boundingBox.max.z : 0.42;
-bodyGeo.computeBoundingBox();
-const zf = bodyGeo.boundingBox.max.z + 0.004;
-const plateMat = new THREE.MeshBasicMaterial({ color: accent });
-const hole = new THREE.Group(); hole.position.set(0, -0.02, zf); lock.add(hole);
-const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.26, 40), plateMat); hole.add(ring);
-const dark = new THREE.MeshBasicMaterial({ color: 0x0a0807 });
-const dot = new THREE.Mesh(new THREE.CircleGeometry(0.17, 40), dark); dot.position.z = 0.001; hole.add(dot);
-const slot = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.4), dark); slot.position.set(0, -0.3, 0.001); hole.add(slot);
-const slotEdge = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.46), plateMat); slotEdge.position.set(0, -0.3, 0); hole.add(slotEdge);
-
-/* anse : pivot sur la jambe droite */
-const shackle = new THREE.Group(); shackle.position.set(0.62, 0.8 - 0.02, 0); lock.add(shackle);
-const shMat = new THREE.MeshStandardMaterial({ color: 0xd9dadc, metalness: 1, roughness: 0.28 });
-const arc = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.11, 24, 64, Math.PI), shMat); arc.position.set(-0.62, 0.45, 0); shackle.add(arc);
-const legGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.45, 24);
-const legL = new THREE.Mesh(legGeo, shMat); legL.position.set(-1.24, 0.225, 0); shackle.add(legL);
-const legR = new THREE.Mesh(legGeo, shMat); legR.position.set(0, 0.225, 0); shackle.add(legR);
+const accentMats = [];
 
 /* réseau autour : icosaèdre de nœuds */
 const net = new THREE.Group(); world.add(net);
@@ -137,20 +103,11 @@ photo.position.set(0, 0, -5.5); photo.renderOrder = -1; scene.add(photo);
 new THREE.TextureLoader().load('hero.jpg', t => { t.colorSpace = THREE.NoColorSpace; photoMat.uniforms.map.value = t; photoLoaded = true; });
 let photoLoaded = false;
 
-/* onde de choc au clic */
-const wave = new THREE.Mesh(new THREE.RingGeometry(0.98, 1, 96), new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
-world.add(wave);
-let waveT = 1;
 
 /* état */
 let open = 0, openTarget = 0, tiltX = 0, tiltY = 0, mx = 0, my = 0, touched = false, flash = 0, hover = false, W = 0, H = 0;
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 
-function setOpen(v, byUser) {
-  openTarget = v ? 1 : 0; waveT = 0; flash = 1;
-  if (byUser) touched = true;
-  if (hint) hint.textContent = v ? 'Accès accordé. Cliquez pour refermer' : 'Verrouillé. Cliquez pour ouvrir';
-}
 
 function layout() {
   const r = box.getBoundingClientRect();
@@ -171,38 +128,17 @@ function layout() {
 box.addEventListener('pointermove', e => {
   const r = box.getBoundingClientRect();
   mx = ((e.clientX - r.left) / r.width) * 2 - 1; my = -(((e.clientY - r.top) / r.height) * 2 - 1);
-  ndc.set(mx, my); ray.setFromCamera(ndc, camera);
-  const h = ray.intersectObject(lock, true).length > 0;
-  if (h !== hover) { hover = h; box.style.cursor = h ? 'pointer' : ''; }
 });
-box.addEventListener('pointerleave', () => { mx = my = 0; hover = false; box.style.cursor = ''; });
-box.addEventListener('click', e => {
-  const r = box.getBoundingClientRect();
-  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1));
-  ray.setFromCamera(ndc, camera);
-  if (ray.intersectObject(lock, true).length) setOpen(!openTarget, true);
-});
+box.addEventListener('pointerleave', () => { mx = my = 0; });
 
 const ease = t => t * t * (3 - 2 * t);
 let last = performance.now(), visible = true;
 function render(t) {
   const dt = Math.min(0.05, (t - last) / 1000); last = t;
-  /* ouverture */
-  open += (openTarget - open) * Math.min(1, dt * 4.2);
-  const o = ease(Math.min(1, Math.max(0, open)));
-  shackle.position.y = 0.78 + o * 0.3;
-  shackle.rotation.y = o * Math.PI * 0.62;
-  /* couleur : orange (fermé) -> vert (ouvert) */
-  accent.copy(ORANGE).lerp(GREEN, o);
-  edgeMat.color.copy(accent); netMat.color.copy(accent); plateMat.color.copy(accent); pkMat.color.copy(accent); wave.material.color.copy(accent);
-  rim.color.copy(accent);
+  accent.copy(ORANGE);
   /* inclinaison selon la souris */
   tiltY += ((mx * 0.55) - tiltY) * Math.min(1, dt * 3); tiltX += ((-my * 0.32) - tiltX) * Math.min(1, dt * 3);
   const tt = reduce ? 0 : t / 1000;
-  lock.rotation.y = tiltY + Math.sin(tt * 0.5) * 0.18 + (hover ? 0.1 : 0);
-  lock.rotation.x = tiltX + Math.sin(tt * 0.37) * 0.05;
-  lock.position.y = Math.sin(tt * 0.9) * 0.06;
-  lock.scale.setScalar(1 + flash * 0.06 + (hover ? 0.03 : 0));
   net.rotation.y = tt * 0.12 + tiltY * 0.4; net.rotation.x = tt * 0.05 + tiltX * 0.4;
   dustPts.rotation.y = tt * 0.015 - mx * 0.04; dustPts.rotation.x = my * 0.02;
   netMat.opacity = 0.2 + flash * 0.5; nodeMat.size = 0.09 + flash * 0.05;
@@ -213,9 +149,6 @@ function render(t) {
   photo.position.x = -mx * 0.5; photo.position.y = -my * 0.25;
   /* paquets */
   packets.forEach(p => { p.t += dt * p.v; if (p.t >= 1) nextEdge(p); p.m.position.lerpVectors(p.a, p.b, p.t); });
-  /* onde */
-  if (waveT < 1) { waveT += dt * 0.9; const s = 0.6 + waveT * 5.4; wave.scale.set(s, s, s); wave.material.opacity = 0.55 * (1 - waveT); wave.lookAt(camera.position); }
-  else wave.material.opacity = 0;
   renderer.render(scene, camera);
 }
 
@@ -233,10 +166,4 @@ cv.classList.add('on');
 const old = document.getElementById('art'); if (old) old.style.display = 'none';
 const bg = document.getElementById('bgimg'); if (bg) bg.remove();
 box.classList.add('has3d');
-if (hint) { hint.style.opacity = '1'; hint.textContent = 'Verrouillé. Cliquez pour ouvrir'; }
 requestAnimationFrame(loop);
-/* petite démonstration, une seule fois, pour montrer que ça se manipule */
-if (!reduce) {
-  setTimeout(() => { if (!touched) setOpen(true, false); }, 2200);
-  setTimeout(() => { if (!touched) setOpen(false, false); }, 4800);
-}
