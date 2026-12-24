@@ -35,7 +35,7 @@ const world = new THREE.Group(); scene.add(world);
 const accentMats = [];
 
 /* réseau autour : icosaèdre de nœuds */
-const net = new THREE.Group(); world.add(net);
+const net = new THREE.Group(); net.visible = false; /* réseau retiré à la demande de Yan */
 const ico = new THREE.IcosahedronGeometry(3.1, 1);
 const pos = ico.attributes.position, seen = new Map(), pts = [];
 for (let i = 0; i < pos.count; i++) {
@@ -148,7 +148,6 @@ function render(t) {
   photo.rotation.y = -tiltY * 0.22 + Math.sin(tt * 0.2) * 0.05; photo.rotation.x = tiltX * 0.18;
   photo.position.x = -mx * 0.5; photo.position.y = -my * 0.25;
   /* paquets */
-  packets.forEach(p => { p.t += dt * p.v; if (p.t >= 1) nextEdge(p); p.m.position.lerpVectors(p.a, p.b, p.t); });
   renderer.render(scene, camera);
 }
 
