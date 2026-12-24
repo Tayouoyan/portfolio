@@ -114,6 +114,29 @@ const dGeo = new THREE.BufferGeometry(); dGeo.setAttribute('position', new THREE
 const dMat = new THREE.PointsMaterial({ color: 0xffb27a, size: 0.035, transparent: true, opacity: 0.6, sizeAttenuation: true });
 const dustPts = new THREE.Points(dGeo, dMat); scene.add(dustPts);
 
+
+/* photo en relief : hero.jpg devient une surface 3D (la luminosité sert de hauteur) */
+const photoMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  uniforms: { map: { value: null }, amt: { value: 0 }, bend: { value: 0.012 }, relief: { value: 1.1 }, accent: { value: accent } },
+  vertexShader: `
+    uniform sampler2D map; uniform float bend, relief; varying vec2 vUv; varying float vL;
+    void main(){ vUv = uv; vec3 c = texture2D(map, uv).rgb; vL = dot(c, vec3(.299,.587,.114));
+      vec3 p = position; p.z += vL * relief - bend * p.x * p.x;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`,
+  fragmentShader: `
+    uniform sampler2D map; uniform float amt; uniform vec3 accent; varying vec2 vUv; varying float vL;
+    void main(){ vec3 c = texture2D(map, vUv).rgb; float l = dot(c, vec3(.299,.587,.114));
+      vec3 col = mix(vec3(.02,.015,.012), accent * 1.25, pow(l, 1.15)) * (.55 + .35 * l);
+      float edge = smoothstep(0., .14, vUv.x) * smoothstep(1., .86, vUv.x) * smoothstep(0., .18, vUv.y) * smoothstep(1., .82, vUv.y);
+      float left = smoothstep(.0, .6, vUv.x);
+      gl_FragColor = vec4(col, amt * edge * (.25 + .75 * left)); }`
+});
+const photo = new THREE.Mesh(new THREE.PlaneGeometry(22, 12.4, 220, 124), photoMat);
+photo.position.set(0, 0, -5.5); photo.renderOrder = -1; scene.add(photo);
+new THREE.TextureLoader().load('hero.jpg', t => { t.colorSpace = THREE.NoColorSpace; photoMat.uniforms.map.value = t; photoLoaded = true; });
+let photoLoaded = false;
+
 /* onde de choc au clic */
 const wave = new THREE.Mesh(new THREE.RingGeometry(0.98, 1, 96), new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
 world.add(wave);
@@ -184,6 +207,10 @@ function render(t) {
   dustPts.rotation.y = tt * 0.015 - mx * 0.04; dustPts.rotation.x = my * 0.02;
   netMat.opacity = 0.2 + flash * 0.5; nodeMat.size = 0.09 + flash * 0.05;
   flash *= 0.93;
+  /* photo : apparition + parallaxe */
+  if (photoLoaded) photoMat.uniforms.amt.value = Math.min(1, photoMat.uniforms.amt.value + dt * 0.8);
+  photo.rotation.y = -tiltY * 0.22 + Math.sin(tt * 0.2) * 0.05; photo.rotation.x = tiltX * 0.18;
+  photo.position.x = -mx * 0.5; photo.position.y = -my * 0.25;
   /* paquets */
   packets.forEach(p => { p.t += dt * p.v; if (p.t >= 1) nextEdge(p); p.m.position.lerpVectors(p.a, p.b, p.t); });
   /* onde */
